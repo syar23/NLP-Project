@@ -1,0 +1,4 @@
+# Current owners (people and team aliases). Generate this from your HR system or IdP.
+platform-team@example.com
+data-team@example.com
+alice@example.com

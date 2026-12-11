@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Read-only role assumed by the service account review in each member account.
+  Deploy to every account with a CloudFormation StackSet (service-managed, auto-deploy on).
+
+Parameters:
+  ReviewerPrincipalArn:
+    Type: String
+    Description: ARN of the role/user that runs sareview (e.g. its Lambda execution role in the security account).
+  ExternalId:
+    Type: String
+    Default: ""
+    Description: Optional ExternalId; set the same value as external_id in sareview.yaml.
+
+Conditions:
+  HasExternalId: !Not [!Equals [!Ref ExternalId, ""]]
+
+Resources:
+  ServiceAccountReviewerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ServiceAccountReviewer
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {AWS: !Ref ReviewerPrincipalArn}
+            Action: sts:AssumeRole
+            Condition: !If
+              - HasExternalId
+              - {StringEquals: {"sts:ExternalId": !Ref ExternalId}}
+              - !Ref AWS::NoValue
+      Policies:
+        - PolicyName: ServiceAccountReviewReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Resource: "*"
+                Action:
+                  - iam:ListUsers
+                  - iam:ListUserTags
+                  - iam:GetLoginProfile
+                  - iam:ListAccessKeys
+                  - iam:GetAccessKeyLastUsed
+                  - iam:ListAttachedUserPolicies
+                  - iam:ListUserPolicies
+                  - iam:GetUserPolicy
+                  - iam:ListGroupsForUser
+                  - iam:ListAttachedGroupPolicies
+                  - iam:ListGroupPolicies
+                  - iam:GetGroupPolicy
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListRoles
+                  - iam:GetRole
+                  - iam:ListRoleTags
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:GetRolePolicy
+      Tags:
+        - {Key: Owner, Value: security-team}
+        - {Key: Description, Value: Read-only access for the periodic service account review}
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt ServiceAccountReviewerRole.Arn

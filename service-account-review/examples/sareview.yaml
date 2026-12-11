@@ -1,0 +1,77 @@
+# Service account review configuration (AWS).
+# Copy to sareview.yaml and adjust. Relative paths are relative to this file.
+
+# How long an owner's "keep" attestation stays valid before they must re-confirm.
+review_cycle_days: 90
+
+sources:
+  # Option A: every account in your AWS Organization. Run from the management
+  # account (or a delegated admin) and deploy deploy/iam/reviewer-role.yaml to
+  # each member account (e.g. with a CloudFormation StackSet).
+  - type: aws
+    name: aws-org
+    org_role_name: ServiceAccountReviewer
+    # profile: security-audit
+    identify:
+      programmatic_only: true                          # access keys, no console password
+      tag: {key: AccountType, value: service}          # ...or explicitly tagged
+      path_prefix: /service/                           # ...or created under /service/
+    include_roles: false        # set true to review IAM roles too
+    owner_tag: Owner
+    description_tag: Description
+
+  # Option B: individual accounts.
+  # - type: aws
+  #   name: aws-prod
+  #   assume_role_arn: arn:aws:iam::111122223333:role/ServiceAccountReviewer
+  # - type: aws
+  #   name: aws-dev
+  #   profile: dev
+
+  # Non-AWS systems can be exported to a JSON/CSV inventory (see sareview/sources/file.py).
+  # - type: file
+  #   name: datadog
+  #   path: inventories/datadog.json
+
+# Where history lives. Use s3:// URIs when running on Lambda/ECS/CI.
+database: state/sareview.db          # or s3://my-security-bucket/sareview/sareview.db
+report:
+  dir: reports                       # or s3://my-security-bucket/sareview/reports/
+  formats: [markdown, csv, json]
+
+# Fill in / override owners for accounts that lack an Owner tag (glob on account key).
+owners:
+  "aws-org:111122223333:user/legacy-*": platform-team@example.com
+
+# Accounts to leave out of the review entirely (glob on account key).
+exclude:
+  - "aws-org:*:user/break-glass-*"
+
+# Tune or disable rules. Anything not listed uses the defaults in sareview/rules.py.
+rules:
+  inactive_account: {days: 90, severity: high}
+  stale_credential: {days: 90}            # CIS 1.14
+  unused_credential: {days: 45}           # CIS 1.12
+  multiple_active_credentials: {max: 1}   # CIS 1.13
+  unknown_owner:
+    # One owner per line: export of current employees / team aliases from your HR or IdP.
+    valid_owners_file: owners.txt
+  privileged_access:
+    severity: critical
+    patterns:
+      - "managed:AdministratorAccess*"
+      - "managed:IAMFullAccess*"
+      - "managed:PowerUserAccess*"
+      - "wildcard-admin:*"
+      - "wildcard-iam:*"
+  # missing_description: false           # disable a rule entirely
+
+notify:
+  min_severity: medium
+  slack_webhook_url_env: SAREVIEW_SLACK_WEBHOOK    # set this env var to enable Slack
+  # email:
+  #   smtp_host: email-smtp.us-east-1.amazonaws.com  # e.g. Amazon SES SMTP
+  #   smtp_port: 587
+  #   from: security@example.com
+  #   fallback_to: security@example.com
+  #   owner_domain: example.com
